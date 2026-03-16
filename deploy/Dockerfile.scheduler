@@ -1,0 +1,5 @@
+FROM registry.k8s.io/kube-scheduler:v1.35.1
+
+COPY bin/orion-scheduler /usr/local/bin/orion-scheduler
+
+ENTRYPOINT ["/usr/local/bin/orion-scheduler"]

@@ -1,0 +1,17 @@
+# OS/editor noise
+.DS_Store
+.idea/
+.vscode/
+
+# Go build/test artifacts
+bin/
+scheduler
+*.test
+*.out
+coverage.out
+cover.out
+
+# Logs and temp files
+*.log
+tmp/
+dist/
