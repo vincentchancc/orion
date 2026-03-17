@@ -3,8 +3,10 @@ package gpuaware
 import (
 	"context"
 
+	orionmetrics "github.com/vincentchancc/orion/internal/metrics"
 	v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/klog/v2"
 	framework "k8s.io/kube-scheduler/framework"
 )
 
@@ -27,6 +29,10 @@ func New(_ context.Context, cfg runtime.Object, handle framework.Handle) (framew
 	if err != nil {
 		return nil, err
 	}
+	orionmetrics.Register()
+
+	klog.InfoS("Initialized Orion GPU-aware scheduler plugin", "plugin", Name, "scoringStrategy", args.ScoringStrategy)
+
 	return &Plugin{
 		handle: handle,
 		args:   args,

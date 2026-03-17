@@ -223,6 +223,15 @@ Use the helper script:
 ./scripts/run.sh status
 ./scripts/run.sh stop
 
+Verify simulated node GPU resources:
+
+./scripts/verify-node-gpu.sh
+
+Validate V1 filter and score behavior:
+
+./scripts/validate-step27-filter.sh
+./scripts/validate-step28-score.sh
+
 Build the Orion scheduler:
 
 go build ./cmd/scheduler
@@ -264,4 +273,88 @@ kubectl apply -f examples/gpu-job.yaml
 kubectl apply -f examples/gpu-pod.yaml
 kubectl apply -f examples/gpu-too-big.yaml
 
-More detailed instructions will be added as the project evolves.
+---
+
+# Scoring Strategy
+
+The `OrionGPUAware` score plugin supports two GPU placement strategies:
+
+- `pack` (default): prefer nodes with lower leftover GPU after placement
+- `spread`: prefer nodes with higher leftover GPU after placement
+
+Strategy is configured in:
+
+- deploy/config/orion-scheduler-config.yaml
+
+Example plugin config:
+
+```yaml
+pluginConfig:
+  - name: OrionGPUAware
+    args:
+      scoringStrategy: pack
+```
+
+To switch to spread, set `scoringStrategy: spread` and redeploy:
+
+```
+kubectl apply -f deploy/config/orion-scheduler-config.yaml
+kubectl -n kube-system rollout restart deployment/orion-scheduler
+kubectl -n kube-system rollout status deployment/orion-scheduler
+```
+---
+
+# Testing
+
+Run all tests:
+
+go test ./...
+
+Run scheduler plugin tests only:
+
+go test ./internal/scheduler/gpuaware -v
+
+The GPU-aware test suite covers:
+
+- Filter behavior for sufficient/insufficient GPU capacity
+- Score behavior for non-GPU pods, missing node info, and raw leftover GPU scoring
+- NormalizeScore behavior for both `pack` and `spread`
+
+Run observability metric unit tests:
+
+go test ./internal/metrics -v
+
+---
+
+# V1 Validation Flow
+
+Recommended end-to-end V1 verification sequence:
+
+```
+./scripts/deploy-scheduler.sh
+./scripts/verify-node-gpu.sh
+./scripts/validate-step27-filter.sh
+./scripts/validate-step28-score.sh
+go test ./...
+```
+
+Acceptance criteria checklist:
+
+- roadmap/v1_acceptance_criteria.md
+
+---
+
+# Observability
+
+The `OrionGPUAware` plugin emits:
+
+- Structured logs for plugin initialization, filter decisions, and score decisions
+- Prometheus counter `orion_gpuaware_filter_evaluations_total`
+- Prometheus counter `orion_gpuaware_score_evaluations_total`
+- Prometheus counter `orion_gpuaware_normalize_score_calls_total`
+
+Log check example:
+
+kubectl -n kube-system logs deploy/orion-scheduler --tail=300 | rg "OrionGPUAware|Initialized Orion GPU-aware"
+
+Note: kube-scheduler `/metrics` is secured by authn/authz. Use an authenticated in-cluster scraper (Prometheus) or Kubernetes API proxy with appropriate permissions.

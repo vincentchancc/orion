@@ -1,9 +1,17 @@
 V1 Roadmap Steps (Custom Scheduler Plugin)
 
-Execution status (2026-03-15):
+Execution status (2026-03-17):
 
-- [x] Steps 1-24 completed
-- [ ] Steps 25-33 pending
+- [x] Steps 1-33 completed
+- [x] Step 25 verified on cluster (2026-03-16): all nodes report `nvidia.com/gpu` capacity=2, allocatable=2
+- [x] Step 26 verified in repo (2026-03-16): sample GPU workloads use `schedulerName: orion-scheduler` in `examples/`
+- [x] Step 27 verified on cluster (2026-03-16): pod forced to non-GPU node remained Pending with FailedScheduling (`Insufficient nvidia.com/gpu`)
+- [x] Step 28 verified on cluster (2026-03-17): score probe scheduled to better-fit node for configured strategy (`pack` and `spread`)
+- [x] Step 29 verified by unit tests in `internal/scheduler/gpuaware` (filter/score edge cases and normalization)
+- [x] Step 30 implemented with structured logs + counters in `internal/metrics/gpuaware.go`
+- [x] Step 31 verified with `go test ./...` and in-cluster smoke scripts (`validate-step27-filter.sh`, `validate-step28-score.sh`)
+- [x] Step 32 acceptance criteria defined and marked PASS in `roadmap/v1_acceptance_criteria.md`
+- [x] Step 33 run/deploy/test commands documented in `README.md`
 
 1. Confirm V1 scope: run on mini-kube, add Kubernetes scheduler plugin, GPU-aware filtering, basic node scoring.
 2. Freeze non-goals for V1: no standalone scheduler, no cluster-state reimplementation, no simulator-only path.

@@ -65,6 +65,17 @@ func TestFilterPassesWhenEnoughGPU(t *testing.T) {
 	}
 }
 
+func TestFilterPassesWhenRequestedEqualsAvailable(t *testing.T) {
+	plugin := &Plugin{}
+	pod := makePodWithGPU("needs-two", 2)
+	nodeInfo := makeNodeInfoWithGPU(3, makePodWithGPU("already-on-node", 1))
+
+	status := plugin.Filter(context.Background(), nil, pod, nodeInfo)
+	if got, want := status.Code(), framework.Success; got != want {
+		t.Fatalf("Filter() status code = %v, want %v", got, want)
+	}
+}
+
 func TestFilterRejectsWhenNodeInfoMissing(t *testing.T) {
 	plugin := &Plugin{}
 	pod := makePodWithGPU("gpu-pod", 1)
