@@ -5,6 +5,8 @@ KUBECTL_BIN="${KUBECTL_BIN:-kubectl}"
 NAMESPACE="${NAMESPACE:-default}"
 SCHEDULER_NAMESPACE="${SCHEDULER_NAMESPACE:-kube-system}"
 SCHEDULER_CONFIGMAP="${SCHEDULER_CONFIGMAP:-orion-scheduler-config}"
+SCHEDULER_NAME="${SCHEDULER_NAME:-orion-scheduler-pack}"
+SCORING_STRATEGY="${SCORING_STRATEGY:-}"
 
 CANDIDATE_LABEL_KEY="${CANDIDATE_LABEL_KEY:-orion-test-score-candidate}"
 PACK_TARGET_LABEL_KEY="${PACK_TARGET_LABEL_KEY:-orion-test-score-pack-target}"
@@ -26,6 +28,36 @@ resolve_kubectl() {
   fi
   echo "ERROR: kubectl not found. Set KUBECTL_BIN or install kubectl." >&2
   exit 1
+}
+
+resolve_strategy() {
+  if [[ -n "${SCORING_STRATEGY}" ]]; then
+    echo "${SCORING_STRATEGY}"
+    return
+  fi
+
+  local config_yaml strategy
+  config_yaml="$("${KUBECTL_BIN}" -n "${SCHEDULER_NAMESPACE}" get configmap "${SCHEDULER_CONFIGMAP}" -o jsonpath='{.data.config\.yaml}')"
+  strategy="$(printf '%s\n' "${config_yaml}" | awk -v scheduler="${SCHEDULER_NAME}" '
+    $1 == "-" && $2 == "schedulerName:" {
+      in_profile = ($3 == scheduler)
+      next
+    }
+    in_profile && $1 == "scoringStrategy:" {
+      print tolower($2)
+      exit
+    }
+  ')"
+
+  if [[ -n "${strategy}" ]]; then
+    echo "${strategy}"
+    return
+  fi
+
+  case "${SCHEDULER_NAME}" in
+    *spread) echo "spread" ;;
+    *) echo "pack" ;;
+  esac
 }
 
 restore_label() {
@@ -97,8 +129,7 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 1
 fi
 
-strategy="$("${KUBECTL_BIN}" -n "${SCHEDULER_NAMESPACE}" get configmap "${SCHEDULER_CONFIGMAP}" -o jsonpath='{.data.config\.yaml}' \
-  | awk '/scoringStrategy:/ {print tolower($2); exit}')"
+strategy="$(resolve_strategy)"
 strategy="${strategy:-pack}"
 
 if [[ "${strategy}" != "pack" && "${strategy}" != "spread" ]]; then
@@ -144,7 +175,7 @@ trap cleanup EXIT
 "${KUBECTL_BIN}" label node "${SELECTED_NODE_B}" "${CANDIDATE_LABEL_KEY}=true" --overwrite >/dev/null
 "${KUBECTL_BIN}" label node "${SELECTED_NODE_B}" "${PACK_TARGET_LABEL_KEY}-" >/dev/null || true
 
-echo "Using nodes: A=${SELECTED_NODE_A}, B=${SELECTED_NODE_B}, strategy=${strategy}"
+echo "Using nodes: A=${SELECTED_NODE_A}, B=${SELECTED_NODE_B}, scheduler=${SCHEDULER_NAME}, strategy=${strategy}"
 
 cat <<EOF | "${KUBECTL_BIN}" apply -f - >/dev/null
 apiVersion: v1
@@ -153,7 +184,7 @@ metadata:
   name: ${OCCUPIER_POD}
   namespace: ${NAMESPACE}
 spec:
-  schedulerName: orion-scheduler
+  schedulerName: ${SCHEDULER_NAME}
   restartPolicy: Never
   nodeSelector:
     ${PACK_TARGET_LABEL_KEY}: "true"
@@ -182,7 +213,7 @@ metadata:
   name: ${PROBE_POD}
   namespace: ${NAMESPACE}
 spec:
-  schedulerName: orion-scheduler
+  schedulerName: ${SCHEDULER_NAME}
   restartPolicy: Never
   nodeSelector:
     ${CANDIDATE_LABEL_KEY}: "true"

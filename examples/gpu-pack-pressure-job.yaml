@@ -9,7 +9,7 @@ spec:
   backoffLimit: 0
   template:
     spec:
-      schedulerName: orion-scheduler
+      schedulerName: orion-scheduler-pack
       restartPolicy: Never
       containers:
         - name: worker

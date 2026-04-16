@@ -8,9 +8,12 @@ data:
     apiVersion: kubescheduler.config.k8s.io/v1
     kind: KubeSchedulerConfiguration
     leaderElection:
-      leaderElect: false
+      leaderElect: true
+      resourceLock: leases
+      resourceName: orion-scheduler
+      resourceNamespace: kube-system
     profiles:
-      - schedulerName: orion-scheduler
+      - schedulerName: orion-scheduler-pack
         plugins:
           filter:
             enabled:
@@ -23,3 +26,16 @@ data:
           - name: OrionGPUAware
             args:
               scoringStrategy: pack
+      - schedulerName: orion-scheduler-spread
+        plugins:
+          filter:
+            enabled:
+              - name: OrionGPUAware
+          score:
+            enabled:
+              - name: OrionGPUAware
+                weight: 5
+        pluginConfig:
+          - name: OrionGPUAware
+            args:
+              scoringStrategy: spread

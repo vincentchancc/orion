@@ -4,7 +4,7 @@ metadata:
   name: gpu-filter-step27-non-gpu
   namespace: default
 spec:
-  schedulerName: orion-scheduler
+  schedulerName: orion-scheduler-pack
   restartPolicy: Never
   nodeSelector:
     orion-test-non-gpu: "true"

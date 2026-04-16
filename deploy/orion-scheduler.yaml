@@ -50,7 +50,12 @@ metadata:
   name: orion-scheduler
   namespace: kube-system
 spec:
-  replicas: 1
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   selector:
     matchLabels:
       app: orion-scheduler
@@ -61,6 +66,13 @@ spec:
     spec:
       serviceAccountName: orion-scheduler
       priorityClassName: system-cluster-critical
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: orion-scheduler
+              topologyKey: kubernetes.io/hostname
       containers:
         - name: scheduler
           image: orion-scheduler:dev
@@ -75,3 +87,14 @@ spec:
         - name: config
           configMap:
             name: orion-scheduler-config
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: orion-scheduler
+  namespace: kube-system
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: orion-scheduler

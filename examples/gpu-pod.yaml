@@ -4,7 +4,7 @@ metadata:
   name: gpu-sample-pod
   namespace: default
 spec:
-  schedulerName: orion-scheduler
+  schedulerName: orion-scheduler-pack
   restartPolicy: Never
   containers:
     - name: worker

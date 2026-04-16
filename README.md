@@ -104,24 +104,27 @@ V1 local target:
 
 ---
 
-## V2 — GPU Scheduling Policies
+## V2 — GPU Scheduling Policies + Observability
 
 Add:
 
 - GPU bin packing
 - pack vs spread scheduling
 - fragmentation metrics
+- Prometheus-friendly scheduler metrics
+- Grafana dashboard for scheduler and fragmentation visibility
 
 ---
 
-## V3 — Batch Scheduling
+## V3 — Volcano Batch Scheduling Integration
 
-Add concepts inspired by Volcano:
+Use Volcano directly for batch scheduling capabilities instead of rebuilding them in Orion:
 
-- job queues
+- queue-based scheduling
 - priorities
 - preemption
 - gang scheduling
+- Orion workload/manifests adapted for Volcano experiments
 
 ---
 
@@ -135,19 +138,19 @@ Introduce automation agents that:
 
 ---
 
-## V5 — Volcano Integration + Stress Comparison
+## V5 — Orion vs Volcano Stress Comparison
 
-- install Volcano plugin alongside Orion scheduler
 - create stress tests comparing Orion custom scheduler vs Volcano
+- compare placement quality, queue behavior, and GPU utilization
 
 ---
 
 ## V6 — Observability
 
-Add observability stack and scheduler visibility:
+Expand observability beyond V2 dashboards:
 
 - Prometheus metrics collection
-- Grafana dashboards
+- richer Grafana dashboards
 - Kubernetes-emitted metrics integration (scheduler, nodes, pods)
 
 ---
@@ -223,15 +226,6 @@ Use the helper script:
 ./scripts/run.sh status
 ./scripts/run.sh stop
 
-Verify simulated node GPU resources:
-
-./scripts/verify-node-gpu.sh
-
-Validate V1 filter and score behavior:
-
-./scripts/validate-step27-filter.sh
-./scripts/validate-step28-score.sh
-
 Build the Orion scheduler:
 
 go build ./cmd/scheduler
@@ -266,6 +260,7 @@ kubectl apply -f deploy/config/orion-scheduler-config.yaml
 kubectl apply -f deploy/orion-scheduler.yaml
 kubectl -n kube-system rollout restart deployment/orion-scheduler
 kubectl -n kube-system rollout status deployment/orion-scheduler
+kubectl -n kube-system get pods -l app=orion-scheduler -o wide
 
 GPU workload examples:
 
@@ -277,84 +272,73 @@ kubectl apply -f examples/gpu-too-big.yaml
 
 # Scoring Strategy
 
-The `OrionGPUAware` score plugin supports two GPU placement strategies:
+The Orion scheduler now runs as a multi-profile, HA deployment.
 
-- `pack` (default): prefer nodes with lower leftover GPU after placement
+Available scheduler profiles:
+
+- `orion-scheduler-pack`: prefer nodes with lower leftover GPU after placement
+- `orion-scheduler-spread`: prefer nodes with higher leftover GPU after placement
+
+Choose a policy per workload with `spec.schedulerName`:
+
+```yaml
+spec:
+  schedulerName: orion-scheduler-pack
+```
+
+The `OrionGPUAware` score plugin supports the following profile-level strategies:
+
+- `pack`: prefer nodes with lower leftover GPU after placement
 - `spread`: prefer nodes with higher leftover GPU after placement
 
-Strategy is configured in:
+Profiles and leader election are configured in:
 
 - deploy/config/orion-scheduler-config.yaml
 
-Example plugin config:
+Example multi-profile config:
 
 ```yaml
-pluginConfig:
-  - name: OrionGPUAware
-    args:
-      scoringStrategy: pack
+leaderElection:
+  leaderElect: true
+profiles:
+  - schedulerName: orion-scheduler-pack
+    pluginConfig:
+      - name: OrionGPUAware
+        args:
+          scoringStrategy: pack
+  - schedulerName: orion-scheduler-spread
+    pluginConfig:
+      - name: OrionGPUAware
+        args:
+          scoringStrategy: spread
 ```
 
-To switch to spread, set `scoringStrategy: spread` and redeploy:
+HA deployment notes:
+
+- `deploy/orion-scheduler.yaml` runs `replicas: 2`
+- leader election uses a `Lease` in `kube-system`
+- the deployment includes pod anti-affinity and a PodDisruptionBudget
+
+Validate scoring behavior for both profiles:
 
 ```
-kubectl apply -f deploy/config/orion-scheduler-config.yaml
-kubectl -n kube-system rollout restart deployment/orion-scheduler
-kubectl -n kube-system rollout status deployment/orion-scheduler
+SCHEDULER_NAME=orion-scheduler-pack ./scripts/validate-step28-score.sh
+SCHEDULER_NAME=orion-scheduler-spread ./scripts/validate-step28-score.sh
 ```
 ---
 
 # Testing
 
 Run all tests:
-
+```
 go test ./...
-
+```
 Run scheduler plugin tests only:
-
+```
 go test ./internal/scheduler/gpuaware -v
-
+```
 The GPU-aware test suite covers:
 
 - Filter behavior for sufficient/insufficient GPU capacity
 - Score behavior for non-GPU pods, missing node info, and raw leftover GPU scoring
 - NormalizeScore behavior for both `pack` and `spread`
-
-Run observability metric unit tests:
-
-go test ./internal/metrics -v
-
----
-
-# V1 Validation Flow
-
-Recommended end-to-end V1 verification sequence:
-
-```
-./scripts/deploy-scheduler.sh
-./scripts/verify-node-gpu.sh
-./scripts/validate-step27-filter.sh
-./scripts/validate-step28-score.sh
-go test ./...
-```
-
-Acceptance criteria checklist:
-
-- roadmap/v1_acceptance_criteria.md
-
----
-
-# Observability
-
-The `OrionGPUAware` plugin emits:
-
-- Structured logs for plugin initialization, filter decisions, and score decisions
-- Prometheus counter `orion_gpuaware_filter_evaluations_total`
-- Prometheus counter `orion_gpuaware_score_evaluations_total`
-- Prometheus counter `orion_gpuaware_normalize_score_calls_total`
-
-Log check example:
-
-kubectl -n kube-system logs deploy/orion-scheduler --tail=300 | rg "OrionGPUAware|Initialized Orion GPU-aware"
-
-Note: kube-scheduler `/metrics` is secured by authn/authz. Use an authenticated in-cluster scraper (Prometheus) or Kubernetes API proxy with appropriate permissions.
